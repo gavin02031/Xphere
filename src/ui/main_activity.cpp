@@ -214,6 +214,40 @@ void drawBuiltinWallpaper(NVGcontext* vg, float x, float y, float w, float h,
             nvgLineTo(vg,x+w,y+h*(i*.12f-.16f)+shift);
             nvgStrokeColor(vg,c);nvgStrokeWidth(vg,prism?34:12);nvgStroke(vg);
         }
+    } else if (id == kOriginalWallpaper) {
+        // Xbox Series X "The Original": pulsing emerald radial core with sweeping green energy waves.
+        const float pulse = .5f + .5f * std::sin(time * .85f);
+        nvgBeginPath(vg);
+        nvgRect(vg, x, y, w, h);
+        nvgFillPaint(vg, nvgRadialGradient(vg, x + w * .52f, y + h * .46f, 0, w * (.52f + .08f * pulse),
+            nvgRGBA(16, 134, 52, 168), nvgRGBA(5, 14, 9, 255)));
+        nvgFill(vg);
+        for (int i = 0; i < 9; ++i) {
+            const float phase = std::fmod(time * .16f + i / 9.f, 1.f);
+            const float rx = w * (.08f + phase * .66f);
+            const float ry = h * (.10f + phase * .58f);
+            const float alpha = (1.f - phase) * .34f;
+            nvgBeginPath(vg);
+            nvgEllipse(vg, x + w * .52f, y + h * .46f, rx, ry);
+            nvgStrokeColor(vg, nvgRGBA(72, 236, 118, static_cast<unsigned char>(alpha * 255.f)));
+            nvgStrokeWidth(vg, 2.2f + (1.f - phase) * 3.f);
+            nvgStroke(vg);
+        }
+    } else if (id == kMotesWallpaper) {
+        // Xbox Series X "Motes": softly drifting luminous accent particles over charcoal.
+        for (int i = 0; i < 24; ++i) {
+            const float seed = static_cast<float>(i) * 1.6180339f;
+            const float drift = std::fmod(seed * .37f + time * (.022f + (i % 5) * .007f), 1.f);
+            const float px = x + w * (std::fmod(seed * .73f, .92f) + .04f + .02f * std::sin(time * .4f + seed));
+            const float py = y + h * (1.06f - drift * 1.12f);
+            const float radius = (w / 1280.f) * (10.f + (i % 6) * 9.f);
+            auto glow = (i % 3 == 0) ? nvgRGB(235, 245, 255) : accent;
+            glow.a = (.10f + (i % 4) * .045f) * std::sin(drift * 3.141593f);
+            nvgBeginPath(vg);
+            nvgCircle(vg, px, py, radius);
+            nvgFillPaint(vg, nvgRadialGradient(vg, px, py, 0, radius, glow, nvgRGBA(0, 0, 0, 0)));
+            nvgFill(vg);
+        }
     } else if (id == kOrbitWallpaper || id.empty()) {
         auto color = id.empty() ? nvgRGB(181,216,226) : accent;
         color.a = .32f;
@@ -356,6 +390,95 @@ public:
 private:
     std::shared_ptr<std::string> title_;
     std::shared_ptr<size_t> slot_;
+    std::shared_ptr<bool> guide_visible_;
+};
+
+// Series X Home circular gamerpic wrapper with hairline ring and live green online presence dot.
+class HomeAvatarRing final : public brls::Box {
+public:
+    explicit HomeAvatarRing(brls::Image* avatar) : Box(brls::Axis::COLUMN) {
+        setWidth(44);
+        setHeight(44);
+        setShrink(0);
+        setAlignItems(brls::AlignItems::CENTER);
+        setJustifyContent(brls::JustifyContent::CENTER);
+        avatar->getFocusEvent()->subscribe([this](brls::View*) { focused_ = true; });
+        avatar->getFocusLostEvent()->subscribe([this](brls::View*) { focused_ = false; });
+        addView(avatar);
+    }
+    void draw(NVGcontext* vg, float x, float y, float w, float h,
+              brls::Style style, brls::FrameContext* ctx) override {
+        Box::draw(vg, x, y, w, h, style, ctx);
+        const float cx = x + w * .5f, cy = y + h * .5f;
+        nvgSave(vg);
+        nvgBeginPath(vg);
+        nvgCircle(vg, cx, cy, 20.5f);
+        nvgStrokeWidth(vg, 1.5f);
+        nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 92));
+        nvgStroke(vg);
+        // Online presence dot at bottom-right matching Series X Home
+        const float dx = cx + 14.5f, dy = cy + 14.5f;
+        nvgBeginPath(vg);
+        nvgCircle(vg, dx, dy, 6.2f);
+        nvgFillColor(vg, nvgRGB(14, 14, 16));
+        nvgFill(vg);
+        nvgBeginPath(vg);
+        nvgCircle(vg, dx, dy, 4.4f);
+        nvgFillColor(vg, nvgRGB(40, 209, 96));
+        nvgFill(vg);
+        if (focused_) {
+            drawXboxAccentFocusRing(vg, x + 2.f, y + 2.f, 40.f, 40.f, 20.f, true);
+        }
+        nvgRestore(vg);
+    }
+private:
+    bool focused_ = false;
+};
+
+// Floating Series X Home bottom-right button hint pill (auto-hides under the Guide).
+class HomeHintBar final : public brls::Box {
+public:
+    explicit HomeHintBar(std::shared_ptr<bool> guide_visible)
+        : Box(brls::Axis::ROW), guide_visible_(std::move(guide_visible)) {
+        detach();
+        setDetachedPosition(854, 676);
+        setWidth(358);
+        setHeight(30);
+    }
+    void draw(NVGcontext* vg, float x, float y, float w, float h,
+              brls::Style, brls::FrameContext*) override {
+        if (guide_visible_ && *guide_visible_) return;
+        const std::pair<const char*, std::string> hints[] = {
+            {"A", brls::getStr("lunarnx/dashboard/hint_open")},
+            {"X", brls::getStr("lunarnx/dashboard/hint_play")},
+            {"+", brls::getStr("lunarnx/dashboard/hint_more")},
+            {"-", brls::getStr("lunarnx/dashboard/hint_guide")},
+        };
+        nvgSave(vg);
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, x, y, w, h, 15);
+        nvgFillColor(vg, nvgRGBA(10, 10, 12, 186));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 34));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        const float cy = y + h * .5f;
+        float cursor = x + 12.f;
+        for (const auto& item : hints) {
+            drawXboxButtonBadge(vg, cursor + 9.5f, cy, 9.5f, item.first);
+            cursor += 23.f;
+            nvgFontFace(vg, uiFontFace());
+            nvgFontSize(vg, 13.f);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, nvgRGBA(240, 240, 242, 232));
+            nvgText(vg, cursor, cy, item.second.c_str(), nullptr);
+            float bounds[4]{};
+            nvgTextBounds(vg, cursor, cy, item.second.c_str(), nullptr, bounds);
+            cursor = bounds[2] + 13.f;
+        }
+        nvgRestore(vg);
+    }
+private:
     std::shared_ptr<bool> guide_visible_;
 };
 
@@ -624,13 +747,40 @@ public:
         }
         nvgStroke(vg);
         nvgRestore(vg);
+        // Series X promo card micro-badge pill in upper-left corner
+        {
+            const char* badgeKeys[] = {
+                "lunarnx/dashboard/promo_game_pass",
+                "lunarnx/dashboard/promo_social",
+                "lunarnx/dashboard/promo_cloud",
+                "lunarnx/dashboard/promo_profile",
+            };
+            const std::string tag = brls::getStr(badgeKeys[index_ % 4]);
+            nvgSave(vg);
+            nvgFontFace(vg, uiFontFace());
+            nvgFontSize(vg, 10.5f);
+            float bounds[4]{};
+            nvgTextBounds(vg, 0, 0, tag.c_str(), nullptr, bounds);
+            const float bw = (bounds[2] - bounds[0]) + 14.f;
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x + 12.f, y + 10.f, bw, 19.f, 4.f);
+            nvgFillColor(vg, nvgRGBA(8, 8, 10, 148));
+            nvgFill(vg);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, nvgRGBA(248, 248, 250, 232));
+            nvgText(vg, x + 19.f, y + 19.5f, tag.c_str(), nullptr);
+            nvgRestore(vg);
+        }
         Box::draw(vg, x, y, w, h, style, ctx);
         nvgBeginPath(vg);
         nvgRoundedRect(vg, x + .5f, y + .5f, w - 1, h - 1, 10);
         nvgStrokeColor(vg, nvgRGBA(255, 255, 255, index_ == 1 || index_ == 2 ? 46 : 32));
         nvgStrokeWidth(vg, 1);
         nvgStroke(vg);
-        if (active_) drawXboxAccentFocusRing(vg, x, y, w, h, 10.f);
+        if (active_) {
+            drawXboxTileShadow(vg, x, y, w, h, 10.f);
+            drawXboxAccentFocusRing(vg, x, y, w, h, 10.f);
+        }
     }
 };
 
@@ -693,21 +843,21 @@ public:
         page->addSection(brls::getStr("lunarnx/dashboard/color"), "", UiIcon::Settings, colors);
         routes.clear();
         auto* wallpaperPane = new brls::Box(brls::Axis::COLUMN);
-        const std::string ids[] = {"", kOrbitWallpaper, kAuroraWallpaper, kDuskWallpaper, kMidnightWallpaper, kAccentWallpaper, kRibbonWallpaper, kTideWallpaper, kPrismWallpaper};
-        const char* names[] = {"default_preview", "orbit", "aurora", "dusk", "midnight", "accent_wallpaper", "ribbons", "tide", "prism"};
+        const std::string ids[] = {"", kOriginalWallpaper, kMotesWallpaper, kOrbitWallpaper, kAuroraWallpaper, kDuskWallpaper, kMidnightWallpaper, kAccentWallpaper, kRibbonWallpaper, kTideWallpaper, kPrismWallpaper};
+        const char* names[] = {"default_preview", "original_wallpaper", "motes_wallpaper", "orbit", "aurora", "dusk", "midnight", "accent_wallpaper", "ribbons", "tide", "prism"};
         auto* backgrounds = new brls::Box(brls::Axis::ROW);
         backgrounds->setMarginTop(10);
         routes.emplace_back();
-        for (int i = 0; i < 9; ++i) {
-            if(i==5) {
+        for (int i = 0; i < 11; ++i) {
+            if(i==6) {
                 wallpaperPane->addView(backgrounds);
                 backgrounds=new brls::Box(brls::Axis::ROW);
                 backgrounds->setMarginTop(12);
                 routes.emplace_back();
             }
             auto* tile = new brls::Box(brls::Axis::COLUMN);
-            tile->setWidth(214); tile->setHeight(158);
-            tile->setMarginRight(12);
+            tile->setWidth(178); tile->setHeight(154);
+            tile->setMarginRight(10);
             tile->setCornerRadius(8);
             tile->setBackgroundColor(wallpaperUrl() == ids[i] ? p.accent_soft : nvgRGB(28, 28, 28));
             tile->setBorderThickness(1);
@@ -1363,16 +1513,19 @@ public:
 // or network requests survive the activity. New actions replace the last.
 class GameNotice final : public brls::Box {
     using Clock=std::chrono::steady_clock;
+    enum class Kind { Confirm, Welcome, Achievement };
     Clock::time_point start_{};
+    Kind kind_ = Kind::Confirm;
+    float duration_ = 3.f;
     brls::Label* action_;
     brls::Label* game_;
 public:
     GameNotice():Box(brls::Axis::COLUMN) {
-        detach(); setDetachedPosition(414,634);
-        setWidth(452); setHeight(70); setPadding(9,26,9,76);
+        detach(); setDetachedPosition(414,626);
+        setWidth(452); setHeight(70); setPadding(9,26,9,78);
         action_=makeMutedLabel("",18);
-        game_=makeMutedLabel("",16);
-        action_->setTextColor(nvgRGB(255,255,255)); game_->setTextColor(nvgRGB(222,222,222));
+        game_=makeMutedLabel("",15);
+        action_->setTextColor(nvgRGB(255,255,255)); game_->setTextColor(nvgRGB(214,218,224));
         for(auto* label:{action_,game_}) {
             label->setHeight(26); label->setSingleLine(true);
             label->setVerticalAlign(brls::VerticalAlign::CENTER); addView(label);
@@ -1380,29 +1533,84 @@ public:
     }
     void showGame(const std::string& name,const char* key) {
         menuAudio().play(Cue::Notify);
+        kind_ = Kind::Confirm;
+        duration_ = 3.f;
         action_->setText(brls::getStr(key)); game_->setText(name);
+        start_=Clock::now();
+    }
+    void showWelcome(const std::string& gamertag) {
+        menuAudio().play(Cue::Notify);
+        kind_ = Kind::Welcome;
+        duration_ = 3.4f;
+        action_->setText(brls::getStr("lunarnx/dashboard/welcome_hi") + gamertag);
+        game_->setText(brls::getStr("lunarnx/dashboard/signed_in_xbox"));
+        start_=Clock::now();
+    }
+    void showAchievement(const std::string& title, const std::string& score) {
+        menuAudio().play(Cue::Notify);
+        kind_ = Kind::Achievement;
+        duration_ = 3.8f;
+        action_->setText(title);
+        game_->setText(score.empty() ? brls::getStr("lunarnx/dashboard/achievements") : score + " G");
         start_=Clock::now();
     }
     void draw(NVGcontext* vg,float x,float y,float w,float h,brls::Style style,brls::FrameContext* ctx) override {
         const float age=std::chrono::duration<float>(Clock::now()-start_).count();
-        if(start_==Clock::time_point{} || age>=3.f) return;
-        const float t=dashboardMotionEnabled()?std::clamp(std::min(age,3.f-age)/.2f,0.f,1.f):1.f;
+        if(start_==Clock::time_point{} || age>=duration_) return;
+        const float t=dashboardMotionEnabled()?std::clamp(std::min(age,duration_-age)/.22f,0.f,1.f):1.f;
         const float shown=1.f-(1.f-t)*(1.f-t);
         const float width=h+(w-h)*shown;
         const float left=x+(w-width)*.5f;
         nvgSave(vg);
-        nvgTranslate(vg,0,(1.f-shown)*90.f);
+        nvgTranslate(vg,0,(1.f-shown)*88.f);
+        drawXboxTileShadow(vg, left, y, width, h, h*.5f);
         nvgBeginPath(vg); nvgRoundedRect(vg,left,y,width,h,h*.5f);
-        nvgFillColor(vg,nvgRGBA(22,22,24,249)); nvgFill(vg);
-        nvgStrokeColor(vg,nvgRGBA(255,255,255,58)); nvgStrokeWidth(vg,1); nvgStroke(vg);
+        nvgFillColor(vg,nvgRGBA(22,22,24,250)); nvgFill(vg);
+        nvgStrokeColor(vg,nvgRGBA(255,255,255,64)); nvgStrokeWidth(vg,1); nvgStroke(vg);
         const float cx=left+h*.5f,cy=y+h*.5f;
+        if (kind_ == Kind::Achievement && dashboardMotionEnabled() && age < 1.1f) {
+            const float pulse = age / 1.1f;
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx, cy, 24.f + pulse * 14.f);
+            nvgStrokeWidth(vg, 2.f);
+            nvgStrokeColor(vg, nvgRGBA(40, 212, 98, static_cast<unsigned char>((1.f - pulse) * 180.f)));
+            nvgStroke(vg);
+        }
         nvgBeginPath(vg); nvgCircle(vg,cx,cy,24);
-        nvgFillColor(vg,uiPalette().accent); nvgFill(vg);
-        nvgBeginPath(vg); nvgMoveTo(vg,cx-10,cy); nvgLineTo(vg,cx-3,cy+7); nvgLineTo(vg,cx+11,cy-8);
-        nvgStrokeColor(vg,nvgRGB(12,16,18)); nvgStrokeWidth(vg,3.5f);
-        nvgLineCap(vg,NVG_ROUND); nvgStroke(vg);
+        nvgFillColor(vg, kind_ == Kind::Confirm ? uiPalette().accent : nvgRGB(16, 124, 16));
+        nvgFill(vg);
+        if (kind_ == Kind::Welcome) {
+            // Iconic Xbox Series X sphere emblem
+            nvgStrokeColor(vg, nvgRGB(246, 255, 248));
+            nvgStrokeWidth(vg, 2.6f);
+            nvgLineCap(vg, NVG_ROUND);
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 9, cy - 8);
+            nvgQuadTo(vg, cx, cy - 1, cx + 9, cy + 9);
+            nvgMoveTo(vg, cx + 9, cy - 8);
+            nvgQuadTo(vg, cx, cy - 1, cx - 9, cy + 9);
+            nvgStroke(vg);
+        } else if (kind_ == Kind::Achievement) {
+            // Iconic Xbox Trophy emblem
+            nvgStrokeColor(vg, nvgRGB(255, 255, 255));
+            nvgStrokeWidth(vg, 2.2f);
+            nvgLineCap(vg, NVG_ROUND);
+            nvgLineJoin(vg, NVG_ROUND);
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 8, cy - 9);
+            nvgLineTo(vg, cx + 8, cy - 9);
+            nvgQuadTo(vg, cx + 7, cy + 3, cx, cy + 4);
+            nvgQuadTo(vg, cx - 7, cy + 3, cx - 8, cy - 9);
+            nvgMoveTo(vg, cx, cy + 4); nvgLineTo(vg, cx, cy + 10);
+            nvgMoveTo(vg, cx - 6, cy + 10); nvgLineTo(vg, cx + 6, cy + 10);
+            nvgStroke(vg);
+        } else {
+            nvgBeginPath(vg); nvgMoveTo(vg,cx-10,cy); nvgLineTo(vg,cx-3,cy+7); nvgLineTo(vg,cx+11,cy-8);
+            nvgStrokeColor(vg,nvgRGB(12,16,18)); nvgStrokeWidth(vg,3.5f);
+            nvgLineCap(vg,NVG_ROUND); nvgStroke(vg);
+        }
         if(shown>.5f) {
-            nvgIntersectScissor(vg,x+72,y,std::max(0.f,left+width-x-99),h);
+            nvgIntersectScissor(vg,x+74,y,std::max(0.f,left+width-x-101),h);
             nvgGlobalAlpha(vg,2*shown-1);
             Box::draw(vg,x,y,w,h,style,ctx);
         }
@@ -2679,6 +2887,184 @@ public:
     }
 };
 
+// Series X Guide top tab rail: LB/RB mini bumper pills and active accent underline.
+class GuideTabRail final : public brls::Box {
+public:
+    explicit GuideTabRail(std::shared_ptr<int> active_pos)
+        : Box(brls::Axis::ROW), active_pos_(std::move(active_pos)) {
+        setHeight(60);
+        setAlignItems(brls::AlignItems::CENTER);
+        setJustifyContent(brls::JustifyContent::CENTER);
+    }
+    void draw(NVGcontext* vg, float x, float y, float w, float h,
+              brls::Style style, brls::FrameContext* ctx) override {
+        Box::draw(vg, x, y, w, h, style, ctx);
+        nvgSave(vg);
+        // Subtle LB / RB bumper pills flanking the 6 tab icons
+        drawXboxButtonBadge(vg, x + 10.f, y + h * .5f, 8.5f, "LB");
+        drawXboxButtonBadge(vg, x + w - 10.f, y + h * .5f, 8.5f, "RB");
+        // Active tab My-color underline indicator
+        if (active_pos_ && *active_pos_ >= 0 && *active_pos_ < 6) {
+            const float tabW = 50.f;
+            const float startX = x + (w - 6.f * tabW) * .5f;
+            const float ux = startX + (*active_pos_) * tabW + 9.f;
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, ux, y + h - 4.f, tabW - 18.f, 3.f, 1.5f);
+            nvgFillColor(vg, uiPalette().accent);
+            nvgFill(vg);
+        }
+        nvgRestore(vg);
+    }
+private:
+    std::shared_ptr<int> active_pos_;
+};
+
+// Authentic 1:1 Xbox Series X Power Center overlay ("What do you want to do?").
+class PowerCenterTile final : public brls::Box {
+public:
+    enum class Glyph { Sleep, Restart, Exit };
+    PowerCenterTile(std::string title, Glyph glyph, std::function<void()> action)
+        : Box(brls::Axis::COLUMN), title_(std::move(title)), glyph_(glyph) {
+        setWidth(216);
+        setHeight(176);
+        setMarginRight(18);
+        setCornerRadius(10);
+        setFocusable(true);
+        setHideHighlight(true);
+        setHideHighlightBackground(true);
+        setJustifyContent(brls::JustifyContent::FLEX_END);
+        setAlignItems(brls::AlignItems::CENTER);
+        setPadding(16, 12, 18, 12);
+        auto* label = makeMutedLabel(title_, 17);
+        label->setTextColor(uiPalette().text);
+        label->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+        label->setSingleLine(true);
+        addView(label);
+        registerClickAction([action = std::move(action)](brls::View*) {
+            menuAudio().play(Cue::Select);
+            return brls::Application::popActivity(brls::TransitionAnimation::NONE, action);
+        });
+    }
+    void onFocusGained() override {
+        Box::onFocusGained();
+        focused_ = true;
+        menuAudio().play(Cue::Move);
+    }
+    void onFocusLost() override {
+        Box::onFocusLost();
+        focused_ = false;
+    }
+    void draw(NVGcontext* vg, float x, float y, float w, float h,
+              brls::Style style, brls::FrameContext* ctx) override {
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - last_).count();
+        last_ = now;
+        lift_ += ((focused_ ? 1.f : 0.f) - lift_) * std::min(1.f, dt * 16.f);
+        nvgSave(vg);
+        if (focused_) drawXboxTileShadow(vg, x, y, w, h, 10.f);
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, x, y, w, h, 10);
+        nvgFillColor(vg, focused_ ? nvgRGB(48, 48, 52) : nvgRGB(34, 34, 38));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGBA(255, 255, 255, focused_ ? 72 : 34));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        const float cx = x + w * .5f, cy = y + 68.f;
+        const float scale = dashboardMotionEnabled() ? (1.f + .08f * lift_) : 1.f;
+        nvgSave(vg);
+        nvgTranslate(vg, cx, cy);
+        nvgScale(vg, scale, scale);
+        nvgStrokeColor(vg, focused_ ? uiPalette().accent : uiPalette().text);
+        nvgStrokeWidth(vg, 3.2f);
+        nvgLineCap(vg, NVG_ROUND);
+        nvgLineJoin(vg, NVG_ROUND);
+        nvgBeginPath(vg);
+        if (glyph_ == Glyph::Sleep) {
+            // Crescent moon
+            nvgArc(vg, 2, 0, 22, 0.7f, 5.58f, NVG_CW);
+            nvgQuadTo(vg, -6, 0, 18.8f, -13.6f);
+        } else if (glyph_ == Glyph::Restart) {
+            // Circular restart arrow
+            nvgArc(vg, 0, 0, 20, -1.2f, 3.9f, NVG_CW);
+            nvgMoveTo(vg, 8, -24); nvgLineTo(vg, 15, -15); nvgLineTo(vg, 4, -13);
+        } else {
+            // Iconic Xbox power symbol
+            nvgArc(vg, 0, 2, 20, -1.0f, 4.14f, NVG_CW);
+            nvgMoveTo(vg, 0, -22); nvgLineTo(vg, 0, -2);
+        }
+        nvgStroke(vg);
+        nvgRestore(vg);
+        Box::draw(vg, x, y, w, h, style, ctx);
+        if (focused_) drawXboxAccentFocusRing(vg, x, y, w, h, 10.f);
+        nvgRestore(vg);
+    }
+private:
+    std::string title_;
+    Glyph glyph_;
+    bool focused_ = false;
+    float lift_ = 0.f;
+    std::chrono::steady_clock::time_point last_ = std::chrono::steady_clock::now();
+};
+
+class PowerCenterActivity final : public brls::Activity {
+public:
+    PowerCenterActivity(std::function<void()> sleep_fn,
+                        std::function<void()> restart_fn,
+                        std::function<void()> exit_fn)
+        : sleep_(std::move(sleep_fn)), restart_(std::move(restart_fn)), exit_(std::move(exit_fn)) {}
+    bool isTranslucent() override { return true; }
+    brls::View* createContentView() override {
+        auto* shade = new brls::Box(brls::Axis::COLUMN);
+        shade->setBackgroundColor(nvgRGBA(6, 6, 8, 198));
+        shade->setAlignItems(brls::AlignItems::CENTER);
+        shade->setJustifyContent(brls::JustifyContent::CENTER);
+
+        auto* card = new brls::Box(brls::Axis::COLUMN);
+        card->setWidth(764);
+        card->setPadding(30, 38, 24, 38);
+        card->setCornerRadius(14);
+        card->setBackgroundColor(nvgRGBA(24, 24, 27, 248));
+        card->setBorderThickness(1);
+        card->setBorderColor(nvgRGBA(255, 255, 255, 42));
+        card->setAlignItems(brls::AlignItems::CENTER);
+
+        auto* title = makeMutedLabel(brls::getStr("lunarnx/dashboard/power_prompt"), 26);
+        title->setTextColor(uiPalette().text);
+        title->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+        card->addView(title);
+
+        auto* sub = makeMutedLabel("Xphere v3.0.0", 14);
+        sub->setMarginTop(4);
+        sub->setMarginBottom(24);
+        sub->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+        card->addView(sub);
+
+        auto* row = new brls::Box(brls::Axis::ROW);
+        row->setAlignItems(brls::AlignItems::CENTER);
+        row->setJustifyContent(brls::JustifyContent::CENTER);
+        auto* tSleep = new PowerCenterTile(brls::getStr("lunarnx/dashboard/sleep_device"), PowerCenterTile::Glyph::Sleep, sleep_);
+        auto* tRestart = new PowerCenterTile(brls::getStr("lunarnx/dashboard/restart_app"), PowerCenterTile::Glyph::Restart, restart_);
+        auto* tExit = new PowerCenterTile(brls::getStr("lunarnx/dashboard/exit_app"), PowerCenterTile::Glyph::Exit, exit_);
+        tExit->setMarginRight(0);
+        row->addView(tSleep);
+        row->addView(tRestart);
+        row->addView(tExit);
+        card->addView(row);
+
+        auto* footer = new HintLegend();
+        footer->setMarginTop(22);
+        footer->setItems({{"A", brls::getStr("lunarnx/dashboard/hint_select")},
+                          {"B", brls::getStr("lunarnx/common/back")}});
+        card->addView(footer);
+        shade->addView(card);
+        shade->registerAction(brls::getStr("lunarnx/common/back"), brls::ControllerButton::BUTTON_B,
+            [](brls::View*) { menuAudio().play(Cue::Back); return brls::Application::popActivity(); });
+        return shade;
+    }
+private:
+    std::function<void()> sleep_, restart_, exit_;
+};
+
 class Guide final : public brls::Activity {
 public:
     std::string account;
@@ -2703,16 +3089,19 @@ public:
         panel->setWidth(386);
         panel->setPadding(10, 14, 18, 14);
         panel->setCornerRadius(12);
+        active_tab_pos_ = std::make_shared<int>(0);
+        auto* railWrap = new GuideTabRail(active_tab_pos_);
         auto* rail = new brls::Box(brls::Axis::ROW);
         rail->setHeight(60);
         rail->setAlignItems(brls::AlignItems::CENTER);
+        railWrap->addView(rail);
         const UiIcon icons[] = {UiIcon::Home, UiIcon::People, UiIcon::Message, UiIcon::Controller, UiIcon::None, UiIcon::Bell};
         // Keep account page IDs stable while putting the gamerpic last.
         tabs_.resize(6);
         for (int i : {0,1,2,3,5,4}) {
             auto* tab = makeSidebarButton("", i == 0, icons[i]);
-            tab->setWidth(58);
-            tab->setHeight(58);
+            tab->setWidth(50);
+            tab->setHeight(54);
             tab->setCornerRadius(12);
             tab->setHighlightCornerRadius(12);
             tab->setHideHighlight(true);
@@ -2722,8 +3111,8 @@ public:
             tab->setBorderColor(nvgRGBA(0, 0, 0, 0));
             tabs_[i]=tab;
             if(i==4) {
-                auto* image=makeGamerpic(34);
-                image->detach(); image->setDetachedPosition(12,12);
+                auto* image=makeGamerpic(32);
+                image->detach(); image->setDetachedPosition(9,11);
                 tab->addView(image);
             }
             tab->getFocusEvent()->subscribe([this, i](brls::View*) { select(i); });
@@ -2734,7 +3123,7 @@ public:
             });
             rail->addView(tab);
         }
-        panel->addView(rail);
+        panel->addView(railWrap);
         auto* content = new brls::Box(brls::Axis::COLUMN);
         content->setGrow(1);
         content->setHeight(0);
@@ -2770,7 +3159,19 @@ public:
         outside->setPadding(28,34,0,0);
         auto* indicators=new brls::Box(brls::Axis::ROW);
         indicators->setAlignItems(brls::AlignItems::CENTER);
-        if (!gamerscore.empty()) indicators->addView(makeMutedLabel("G  "+gamerscore+"    ",18));
+        if (!gamerscore.empty()) {
+            auto* gPill = makeMutedLabel("G", 11);
+            gPill->setWidth(20); gPill->setHeight(20); gPill->setCornerRadius(10);
+            gPill->setBackgroundColor(nvgRGBA(255, 255, 255, 44));
+            gPill->setTextColor(nvgRGB(255, 255, 255));
+            gPill->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+            gPill->setVerticalAlign(brls::VerticalAlign::CENTER);
+            indicators->addView(gPill);
+            auto* gsVal = makeMutedLabel(formatGamerscore(gamerscore) + "    ", 18);
+            gsVal->setTextColor(nvgRGB(255, 255, 255));
+            gsVal->setMarginLeft(6);
+            indicators->addView(gsVal);
+        }
         auto* platform=brls::Application::getPlatform();
         if(platform->canShowWirelessLevel()) indicators->addView(new brls::WirelessWidget());
         if(platform->canShowBatteryLevel()) indicators->addView(new brls::BatteryWidget());
@@ -2905,6 +3306,16 @@ private:
         score->setMarginLeft(8);
         score->setHorizontalAlign(brls::HorizontalAlign::LEFT);
         scoreRow->addView(score);
+        auto* onlinePill = makeMutedLabel("● " + brls::getStr("lunarnx/dashboard/guide_online_status"), 12);
+        onlinePill->setHeight(20);
+        onlinePill->setMarginLeft(10);
+        onlinePill->setPadding(0, 8, 0, 8);
+        onlinePill->setCornerRadius(10);
+        onlinePill->setBackgroundColor(nvgRGBA(16, 124, 16, 188));
+        onlinePill->setTextColor(nvgRGB(238, 255, 242));
+        onlinePill->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+        onlinePill->setVerticalAlign(brls::VerticalAlign::CENTER);
+        scoreRow->addView(onlinePill);
         summary->addView(scoreRow);
         body_->addView(summary);
         {
@@ -2930,11 +3341,13 @@ private:
         }
     }
     int selected_ = -1;
+    std::shared_ptr<int> active_tab_pos_;
     void select(int index) {
         if (!body_ || selected_ == index) return;
         if(selected_>=0 && !in_game) menuAudio().play(Cue::Move);
         if (request_) request_->store(false);
         selected_ = index;
+        if (active_tab_pos_) *active_tab_pos_ = (index >= 4) ? (9 - index) : index;
         body_->clearViews();
         for (int i = 0; i < 6; ++i) {
             setSidebarButtonActive(tabs_[i], i == index);
@@ -2963,12 +3376,12 @@ private:
             auto request = request_;
             auto alive = alive_;
             bool started = lunar::platform::startNetworkWorker("guide-account",
-                [alive, request, index, ctrl = controller, list, state, tab = tabs_[index],open=open_game] {
+                [alive, request, index, ctrl = controller, list, state, tab = tabs_[index], open = open_game, gamerscore = gamerscore] {
                     auto page = index == 1 ? api::AccountPage::Friends :
                         (index == 2 || index == 5) ? api::AccountPage::Inbox : api::AccountPage::Achievements;
-                    auto render = [alive, request, list, state, index, ctrl, tab, open](api::DashboardAccount result, bool live) {
+                    auto render = [alive, request, list, state, index, ctrl, tab, open, gamerscore](api::DashboardAccount result, bool live) {
                         if (index == 5) result.rows.erase(std::remove_if(result.rows.begin(),result.rows.end(),[](const auto& row){return !row.unread;}),result.rows.end());
-                        brls::sync([alive, request, list, state, index, ctrl, tab, open, live, result = std::move(result)] {
+                        brls::sync([alive, request, list, state, index, ctrl, tab, open, gamerscore, live, result = std::move(result)] {
                         if (!alive->load() || !request->load()) return;
                         if (!result.available || result.rows.empty()) {
                             if (!live) return;
@@ -2987,7 +3400,49 @@ private:
                                 "lunarnx/dashboard/online":"lunarnx/dashboard/unread"));
                             state->setTextColor(uiPalette().text);
                             state->setHeight(34);
-                        } else state->setVisibility(brls::Visibility::GONE);
+                        } else {
+                            state->setVisibility(brls::Visibility::GONE);
+                            if (index == 3) {
+                                auto* summaryCard = new brls::Box(brls::Axis::COLUMN);
+                                summaryCard->setBackgroundColor(uiPalette().card);
+                                summaryCard->setBorderThickness(1);
+                                summaryCard->setBorderColor(nvgRGBA(255, 255, 255, 30));
+                                summaryCard->setCornerRadius(10);
+                                summaryCard->setPadding(12, 14, 12, 14);
+                                summaryCard->setMarginBottom(10);
+                                auto* topRow = new brls::Box(brls::Axis::ROW);
+                                topRow->setAlignItems(brls::AlignItems::CENTER);
+                                auto* gCircle = makeMutedLabel("G", 12);
+                                gCircle->setWidth(22); gCircle->setHeight(22); gCircle->setCornerRadius(11);
+                                gCircle->setBackgroundColor(uiPalette().accent);
+                                gCircle->setTextColor(nvgRGB(16, 18, 16));
+                                gCircle->setHorizontalAlign(brls::HorizontalAlign::CENTER);
+                                gCircle->setVerticalAlign(brls::VerticalAlign::CENTER);
+                                topRow->addView(gCircle);
+                                const std::string gsText = !result.gamerscore.empty()
+                                    ? formatGamerscore(result.gamerscore)
+                                    : (!gamerscore.empty() ? formatGamerscore(gamerscore) : "0");
+                                auto* gsLabel = makeMutedLabel(gsText + "  " + brls::getStr("lunarnx/dashboard/guide_achievements_total"), 16);
+                                gsLabel->setTextColor(uiPalette().text);
+                                gsLabel->setMarginLeft(8);
+                                topRow->addView(gsLabel);
+                                summaryCard->addView(topRow);
+                                auto* sub = makeMutedLabel(std::to_string(result.rows.size()) + " " + brls::getStr("lunarnx/dashboard/guide_unlocked_recent"), 13);
+                                sub->setMarginTop(4);
+                                summaryCard->addView(sub);
+                                auto* barBg = new brls::Box(brls::Axis::ROW);
+                                barBg->setHeight(5); barBg->setCornerRadius(3); barBg->setMarginTop(8);
+                                barBg->setBackgroundColor(nvgRGBA(255, 255, 255, 28));
+                                auto* barFill = new brls::Box(brls::Axis::ROW);
+                                barFill->setHeight(5); barFill->setCornerRadius(3);
+                                const float pct = std::min(1.f, std::max(.12f, static_cast<float>(result.rows.size()) / 50.f));
+                                barFill->setWidth(static_cast<float>(static_cast<int>(296.f * pct)));
+                                barFill->setBackgroundColor(uiPalette().accent);
+                                barBg->addView(barFill);
+                                summaryCard->addView(barBg);
+                                list->addView(summaryCard);
+                            }
+                        }
                         size_t count = 0;
                         for (const auto& value : result.rows) {
                             auto display = value;
@@ -3987,9 +4442,10 @@ brls::View* MainActivity::createContentView() {
     avatar->setScalingType(brls::ImageScalingType::FILL);
     avatar->setImageFromRes("img/platform/xbox.png");
     avatar->setFocusable(true);
+    avatar->setHideHighlight(true);
     avatar->setHideHighlightBackground(true);
     avatar->registerClickAction([this](brls::View*) { openProfile(); return true; });
-    bar->addView(avatar);
+    bar->addView(new HomeAvatarRing(avatar));
     gamer_tag_ = new brls::Label();
     auto* identity = new brls::Box(brls::Axis::COLUMN);
     identity->setWidth(318); identity->setMarginLeft(12);
@@ -4170,6 +4626,7 @@ brls::View* MainActivity::createContentView() {
     shortcut_label_=field(290);
     home_->addView(strip);
     home_->addView(tooltip);
+    home_->addView(new HomeHintBar(guide_visible_));
     home_->registerAction("",brls::ControllerButton::BUTTON_LB,[this](brls::View*){pageShelf(-1);return true;},true,false);
     home_->registerAction("",brls::ControllerButton::BUTTON_RB,[this](brls::View*){pageShelf(1);return true;},true,false);
     workspace->registerAction(brls::getStr("lunarnx/dashboard/guide"), brls::ControllerButton::BUTTON_BACK,
@@ -4543,6 +5000,10 @@ void MainActivity::refreshGamerpic() {
             gamerpic_loading_ = false;
             if (profile.available) {
                 profile_ = profile;
+                if (!welcome_shown_ && notice_ && dashboard_active_ && !profile.gamertag.empty()) {
+                    welcome_shown_ = true;
+                    static_cast<GameNotice*>(notice_)->showWelcome(profile.gamertag);
+                }
                 home_score_->setText(profile.gamerscore.empty() ? "" : formatGamerscore(profile.gamerscore));
                 if (home_tier_) {
                     auto tier = profile.account_tier;
@@ -4632,15 +5093,14 @@ void MainActivity::openImmersion() {
 
 void MainActivity::openPower() {
     if (update_check_running_) { showUpdateScreen(); return; }
-    std::vector<DashboardEntry> options{
-        {brls::getStr("lunarnx/common/back"),UiIcon::Home,[]{}},
-        {brls::getStr("lunarnx/dashboard/sleep_device"),UiIcon::Console,[this] {
+    brls::Application::pushActivity(new PowerCenterActivity(
+        [this] {
             if (update_check_running_) { showUpdateScreen(); return; }
             menuAudio().stop();
             if (R_FAILED(appletRequestToSleep()))
                 brls::Application::notify(brls::getStr("lunarnx/dashboard/sleep_manual"));
-        }},
-        {brls::getStr("lunarnx/dashboard/restart_app"),UiIcon::Recent,[this] {
+        },
+        [this] {
             if (update_check_running_) { showUpdateScreen(); return; }
             const auto path = update_installed_ ? app::preferredUpdatePath(app::runningNroPath()) : app::runningNroPath();
             if (!app::existsFile(path) && pendingRelease().path!=path) {
@@ -4649,14 +5109,11 @@ void MainActivity::openPower() {
             }
             releaseRestartPath() = path;
             brls::Application::quit();
-        }},
-        {brls::getStr("lunarnx/dashboard/exit_app"),UiIcon::SignOut,[this] {
+        },
+        [this] {
             if (update_check_running_) { showUpdateScreen(); return; }
             brls::Application::quit();
-        }}
-    };
-    brls::Application::pushActivity(new DashboardMenu(brls::getStr("lunarnx/dashboard/power"),
-        "Xphere",std::move(options)));
+        }));
 }
 
 namespace {

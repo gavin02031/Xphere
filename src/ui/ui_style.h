@@ -41,9 +41,12 @@ inline constexpr char kMidnightWallpaper[] = "lunar:midnight";
 inline constexpr char kPrismWallpaper[] = "lunar:prism";
 inline constexpr char kTideWallpaper[] = "lunar:tide";
 inline constexpr char kAccentWallpaper[] = "lunar:accent";
+inline constexpr char kOriginalWallpaper[] = "lunar:original";
+inline constexpr char kMotesWallpaper[] = "lunar:motes";
 inline bool isBuiltinWallpaper(const std::string& id) {
     return id == kRibbonWallpaper || id == kOrbitWallpaper || id == kAuroraWallpaper || id == kDuskWallpaper ||
-        id == kMidnightWallpaper || id == kAccentWallpaper || id == kPrismWallpaper || id == kTideWallpaper;
+        id == kMidnightWallpaper || id == kAccentWallpaper || id == kPrismWallpaper || id == kTideWallpaper ||
+        id == kOriginalWallpaper || id == kMotesWallpaper;
 }
 constexpr int kAccentCount = 12;
 bool saveAppearance(int index, const std::string& wallpaper);
