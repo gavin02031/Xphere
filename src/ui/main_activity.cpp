@@ -3306,10 +3306,9 @@ private:
         score->setMarginLeft(8);
         score->setHorizontalAlign(brls::HorizontalAlign::LEFT);
         scoreRow->addView(score);
-        auto* onlinePill = makeMutedLabel("● " + brls::getStr("lunarnx/dashboard/guide_online_status"), 12);
+        auto* onlinePill = makeMutedLabel("  ● " + brls::getStr("lunarnx/dashboard/guide_online_status") + "  ", 12);
         onlinePill->setHeight(20);
         onlinePill->setMarginLeft(10);
-        onlinePill->setPadding(0, 8, 0, 8);
         onlinePill->setCornerRadius(10);
         onlinePill->setBackgroundColor(nvgRGBA(16, 124, 16, 188));
         onlinePill->setTextColor(nvgRGB(238, 255, 242));
@@ -5000,9 +4999,9 @@ void MainActivity::refreshGamerpic() {
             gamerpic_loading_ = false;
             if (profile.available) {
                 profile_ = profile;
-                if (!welcome_shown_ && notice_ && dashboard_active_ && !profile.gamertag.empty()) {
+                if (!welcome_shown_ && game_notice_ && dashboard_active_ && !profile.gamertag.empty()) {
                     welcome_shown_ = true;
-                    static_cast<GameNotice*>(notice_)->showWelcome(profile.gamertag);
+                    static_cast<GameNotice*>(game_notice_)->showWelcome(profile.gamertag);
                 }
                 home_score_->setText(profile.gamerscore.empty() ? "" : formatGamerscore(profile.gamerscore));
                 if (home_tier_) {
