@@ -15,22 +15,34 @@ class IntroActivity final : public brls::Activity {
         Orbit() : Box(brls::Axis::COLUMN) {}
         void draw(NVGcontext* vg,float x,float y,float w,float h,brls::Style,brls::FrameContext*) override {
             float t = std::chrono::duration<float>(Clock::now()-start).count();
-            if (t>=1.55f) finish();
+            if (t>=1.62f) finish();
             auto ease=[](float f){ f=std::clamp(f,0.f,1.f); return f*f*(3-2*f); };
             float p=ease(t/.85f);
+            float fadeOut = t > 1.40f ? 1.f - ease((t - 1.40f) / .22f) : 1.f;
             nvgSave(vg);
-            nvgTranslate(vg,x+w*.5f,y+h*.44f);
+            nvgTranslate(vg,x+w*.5f,y+h*.43f);
             nvgBeginPath(vg); nvgRect(vg,-w,-h,w*2,h*2);
-            nvgFillPaint(vg,nvgRadialGradient(vg,0,0,0,h*.59f,nvgRGB(13,51,37),nvgRGB(4,7,10)));
+            nvgFillPaint(vg,nvgRadialGradient(vg,0,0,0,h*.62f,nvgRGB(14,58,38),nvgRGB(4,6,9)));
             nvgFill(vg);
-            nvgGlobalAlpha(vg,ease(t/.24f));
+            // Series X ambient emerald bloom ring
+            const float bloom = ease(t / 1.1f);
+            nvgBeginPath(vg);
+            nvgCircle(vg, 0, 0, h * (.12f + .20f * bloom));
+            nvgStrokeWidth(vg, 2.f);
+            nvgStrokeColor(vg, nvgRGBA(72, 232, 148, static_cast<unsigned char>(54 * (1.f - bloom) * fadeOut)));
+            nvgStroke(vg);
+            nvgGlobalAlpha(vg,ease(t/.24f) * fadeOut);
             float r=h*(.10f+.05f*p);
             nvgLineCap(vg,NVG_ROUND);
             for (int front=0;front<2;++front) {
                 if (front) {
                     nvgBeginPath(vg); nvgCircle(vg,0,0,r*.73f);
-                    nvgFillPaint(vg,nvgRadialGradient(vg,-r*.29f,-r*.34f,0,r,nvgRGB(50,144,103),nvgRGB(4,12,14)));
+                    nvgFillPaint(vg,nvgRadialGradient(vg,-r*.29f,-r*.34f,0,r,nvgRGB(54,154,108),nvgRGB(4,12,14)));
                     nvgFill(vg);
+                    nvgBeginPath(vg); nvgCircle(vg,0,0,r*.73f);
+                    nvgStrokeWidth(vg, 1.2f);
+                    nvgStrokeColor(vg, nvgRGBA(168, 255, 212, 68));
+                    nvgStroke(vg);
                 }
                 for (int k=0;k<2;++k) {
                     nvgSave(vg);
@@ -46,10 +58,14 @@ class IntroActivity final : public brls::Activity {
                     nvgStroke(vg); nvgRestore(vg);
                 }
             }
-            nvgGlobalAlpha(vg,ease((t-.42f)/.42f));
+            nvgGlobalAlpha(vg,ease((t-.40f)/.40f) * fadeOut);
             nvgFontFace(vg,"regular"); nvgFontSize(vg,h*.066f);
             nvgTextAlign(vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
-            nvgFillColor(vg,nvgRGB(245,255,248)); nvgText(vg,0,h*.20f,"Xphere",nullptr);
+            nvgFillColor(vg,nvgRGB(245,255,248)); nvgText(vg,0,h*.205f,"Xphere",nullptr);
+            nvgGlobalAlpha(vg,ease((t-.56f)/.36f) * fadeOut);
+            nvgFontSize(vg,h*.023f);
+            nvgFillColor(vg,nvgRGBA(186,232,204,210));
+            nvgText(vg,0,h*.262f,"SERIES X  \xc2\xb7  CLOUD",nullptr);
             nvgRestore(vg);
         }
     };

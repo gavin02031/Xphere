@@ -74,6 +74,17 @@ def main() -> None:
             "progress_->setShrink(0)" in loading,
             "cloud launch progress must keep a full-width non-shrinking track")
 
+    require("prev_focus_" in game_art,
+            "GameArt must keep previous focused hero art during cross-fade to avoid flashing")
+    require("class HomeAvatarRing final" in main_source and "class HomeHintBar final" in main_source,
+            "Home must render the Series X online gamerpic ring and bottom-right hint bar")
+    require("class GuideTabRail final" in main_source and "class PowerCenterActivity final" in main_source,
+            "Guide must render LB/RB tab indicators and Power must use the Series X Power Center overlay")
+    require("kOriginalWallpaper" in main_source and "kMotesWallpaper" in main_source,
+            "Personalization must include The Original and Motes Series X dynamic backgrounds")
+    require("showWelcome(" in main_source and "showAchievement(" in main_source,
+            "GameNotice must support Series X Welcome and Achievement pill toasts")
+
     print("Home shelf layout tests passed")
 
 

@@ -25,7 +25,7 @@ public:
         const auto& source = hero.empty() ? tile : hero;
         if (full_ && source == source_ && full_->getTexture() > 0) return;
         clearViews();
-        preview_ = full_ = nullptr;
+        preview_ = full_ = focus_ = prev_focus_ = nullptr;
         source_ = source;
         if (source.empty()) return;
         auto image = [this]() {
@@ -41,14 +41,35 @@ public:
         loader.load(full_, source, batch, true, tile);
     }
 
-    // Independent temporary layer. A fresh image isolates late worker replies
-    // from the next selection, even when both are in the same poster batch.
+    // Independent temporary layer with smooth Series X cross-fade.
+    // Keeps the previous focused hero art visible while the next one loads so
+    // scrolling across Home tiles never flashes back to the fallback wallpaper.
     void highlight(const std::string& tile, const std::string& hero) {
-        if (focus_) PosterLoader::instance().clear(focus_);
-        clearViews();
-        focus_ = nullptr;
-        waiting_ = false;
-        if (hero.empty()) return;
+        if (hero.empty()) {
+            if (focus_) PosterLoader::instance().clear(focus_);
+            if (prev_focus_) PosterLoader::instance().clear(prev_focus_);
+            clearViews();
+            focus_ = prev_focus_ = nullptr;
+            source_.clear();
+            waiting_ = false;
+            ready_ = false;
+            return;
+        }
+        if (focus_ && source_ == hero) return;
+        if (prev_focus_) {
+            PosterLoader::instance().clear(prev_focus_);
+            removeView(prev_focus_);
+            prev_focus_ = nullptr;
+        }
+        if (focus_) {
+            if (focus_->getTexture() > 0) {
+                prev_focus_ = focus_;
+            } else {
+                PosterLoader::instance().clear(focus_);
+                removeView(focus_);
+            }
+            focus_ = nullptr;
+        }
         focus_ = new brls::Image();
         focus_->setVisibility(brls::Visibility::GONE);
         addView(focus_);
@@ -56,12 +77,12 @@ public:
         fallback_ = tile;
         waiting_ = true;
         ready_ = false;
-        due_ = Clock::now() + std::chrono::milliseconds(240);
+        due_ = Clock::now() + std::chrono::milliseconds(190);
     }
 
     void loadLocal() {
         if (source_ == kLocalWallpaper && full_ && full_->getTexture() > 0) return;
-        clearViews(); preview_ = full_ = nullptr; source_ = kLocalWallpaper;
+        clearViews(); preview_ = full_ = focus_ = prev_focus_ = nullptr; source_ = kLocalWallpaper;
         const auto bytes = readDashboardWallpaper();
         if (bytes.empty()) return;
         full_ = new brls::Image(); full_->setVisibility(brls::Visibility::GONE); addView(full_);
@@ -74,38 +95,61 @@ public:
 
     void draw(NVGcontext* vg, float x, float y, float w, float h,
               brls::Style, brls::FrameContext*) override {
+        auto paintTexture = [&](int tex, float alpha) {
+            if (tex <= 0 || alpha <= 0.f) return;
+            int iw = 0, ih = 0;
+            nvgImageSize(vg, tex, &iw, &ih);
+            if (iw <= 0 || ih <= 0) return;
+            nvgSave(vg);
+            nvgGlobalAlpha(vg, alpha);
+            nvgBeginPath(vg);
+            nvgRect(vg, x, y, w, h);
+            const float scale = std::max(w / iw, h / ih);
+            nvgFillPaint(vg, nvgImagePattern(vg, x + (w - iw * scale) / 2,
+                y + (h - ih * scale) / 2, iw * scale, ih * scale, 0, tex, 1));
+            nvgFill(vg);
+            nvgRestore(vg);
+        };
+
         int texture = full_ ? full_->getTexture() : 0;
         if (texture <= 0 && preview_) texture = preview_->getTexture();
+        int prev_texture = prev_focus_ ? prev_focus_->getTexture() : 0;
         float opacity = 1.f;
         if (focus_) {
             auto now = Clock::now();
             if (waiting_ && now >= due_) {
                 waiting_ = false;
                 auto& loader = PosterLoader::instance();
-                loader.load(focus_,source_,loader.currentBatch(),true,fallback_);
+                loader.load(focus_, source_, loader.currentBatch(), true, fallback_);
             }
             texture = focus_->getTexture();
             if (texture > 0 && dashboardMotionEnabled()) {
                 if (!ready_) { ready_ = true; due_ = now; }
-                opacity = std::min(1.f,std::chrono::duration<float>(now-due_).count()/.24f);
+                const float raw = std::clamp(std::chrono::duration<float>(now - due_).count() / .28f, 0.f, 1.f);
+                opacity = 1.f - (1.f - raw) * (1.f - raw) * (1.f - raw);
+            }
+            if (texture > 0 && opacity >= 1.f) {
+                prev_texture = 0;
             }
         }
-        if (texture <= 0 && wallpaper_) return;
+        if (texture <= 0 && prev_texture <= 0 && wallpaper_) return;
         nvgSave(vg);
-        if (focus_) nvgGlobalAlpha(vg,opacity);
-        nvgBeginPath(vg);
-        nvgRect(vg, x, y, w, h);
-        int iw = 0, ih = 0;
-        if (texture > 0) nvgImageSize(vg, texture, &iw, &ih);
-        if (iw > 0 && ih > 0) {
-            const float scale = std::max(w / iw, h / ih);
-            nvgFillPaint(vg, nvgImagePattern(vg, x + (w-iw*scale)/2,
-                y + (h-ih*scale)/2, iw*scale, ih*scale, 0, texture, 1));
-        } else {
+        if (prev_texture > 0) {
+            paintTexture(prev_texture, 1.f);
+        }
+        if (texture > 0) {
+            paintTexture(texture, focus_ ? opacity : 1.f);
+        } else if (!wallpaper_) {
+            nvgBeginPath(vg);
+            nvgRect(vg, x, y, w, h);
             nvgFillPaint(vg, nvgLinearGradient(vg, x, y, x+w, y+h,
                 uiPalette().accent_soft, uiPalette().background));
+            nvgFill(vg);
         }
-        nvgFill(vg);
+        const float scrim_alpha = (focus_ && prev_texture <= 0) ? opacity : 1.f;
+        nvgGlobalAlpha(vg, scrim_alpha);
+        nvgBeginPath(vg);
+        nvgRect(vg, x, y, w, h);
         nvgFillPaint(vg, nvgLinearGradient(vg, x, y, x, y+(wallpaper_ ? 176.f : h*.22f),
             nvgRGBA(8,8,10,wallpaper_ ? 214 : 28), nvgRGBA(8,8,10,0)));
         nvgFill(vg);
@@ -136,6 +180,7 @@ private:
     Clock::time_point due_{};
     bool waiting_ = false, ready_ = false;
     brls::Image* focus_ = nullptr;
+    brls::Image* prev_focus_ = nullptr;
     std::string fallback_;
     bool wallpaper_;
     std::string source_;

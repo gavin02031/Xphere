@@ -2,6 +2,14 @@
 
 Notable Xphere changes (including historical LunarNX releases) are recorded here by the automated release workflow.
 
+## [3.0.0] (2026-12-27)
+
+- Smooth zero-flash Series X dynamic hero art cross-fade when browsing Home recent games, preserving the previous artwork until the next cover fades in.
+- Add Series X Home top-left circular gamerpic hairline ring with live green online presence dot, floating bottom-right controller hint pill (auto-hiding under the Guide), promo card micro-badges with focused drop shadows, and a one-time "Hi, <Gamertag>" Xbox sign-in welcome pill toast.
+- Upgrade the Series X Guide with LB/RB bumper pills and a My-color active tab underline indicator, circular G badge in the top-right HUD, live Online status pill on Profile & system, and a Gamerscore summary card with progress bar at the top of Achievements.
+- Replace the generic Power list with an authentic Series X Power Center overlay ("What do you want to do?") featuring three side-by-side Sleep, Restart, and Exit vector tiles with My-color focus rings.
+- Add two Series X dynamic backgrounds ("The Original" pulsing emerald waves and "Motes" floating luminous particles) to Personalization, and polish the Series X boot intro with an emerald bloom ring and subtitle.
+
 ## [2.8.4] (2026-12-25)
 
 - Keep the focused Home recent-row title above the shelf, ellipsized and clipped to safe bounds, and hide it while the Guide is open so it no longer overflows the tile or collides with the X|S and cloud badges.
